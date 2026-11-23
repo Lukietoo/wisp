@@ -1,0 +1,6 @@
+web/wisp.wasm
+web/wasm_exec.js
+.DS_Store
+*.test
+*.out
+.claude/

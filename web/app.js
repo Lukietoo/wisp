@@ -1,0 +1,281 @@
+"use strict";
+
+(() => {
+  const canvas = document.getElementById("stage");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+
+  const KEYS = ["particles", "scale", "curl", "speed", "octaves", "drift", "alpha", "fade"];
+  const DECIMALS = { scale: 4, drift: 4, alpha: 2, fade: 3, curl: 1, speed: 1 };
+
+  const state = {
+    seed: randomSeed(),
+    palette: "aurora",
+    config: null,
+    paused: false,
+  };
+
+  let image = null;
+  let renderScale = 1;
+
+  function randomSeed() {
+    return Math.floor(Math.random() * 999999) + 1;
+  }
+
+  // ---------- URL hash <-> state ----------
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const out = {};
+    if (h.has("seed")) state.seed = parseInt(h.get("seed"), 10) || state.seed;
+    if (h.has("p")) state.palette = h.get("p");
+    for (const k of [...KEYS, "mirror"]) {
+      if (h.has(k)) out[k] = parseFloat(h.get(k));
+    }
+    return out;
+  }
+
+  function writeHash() {
+    const h = new URLSearchParams();
+    h.set("seed", state.seed);
+    h.set("p", state.palette);
+    for (const k of [...KEYS, "mirror"]) h.set(k, +state.config[k].toFixed(5));
+    history.replaceState(null, "", "#" + h.toString());
+  }
+
+  // ---------- sizing ----------
+  function sizeCanvas() {
+    // Simulate at CSS-pixel resolution (capped) — crisp enough, and fast.
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderScale = Math.min(1, 1600 / Math.max(w, h));
+    canvas.width = Math.max(1, Math.round(w * renderScale));
+    canvas.height = Math.max(1, Math.round(h * renderScale));
+    image = ctx.createImageData(canvas.width, canvas.height);
+  }
+
+  // ---------- UI ----------
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove("show"), 1600);
+  }
+
+  function buildPalettes() {
+    const root = $("palettes");
+    root.innerHTML = "";
+    for (const p of wisp.palettes()) {
+      const b = document.createElement("button");
+      b.className = "swatch";
+      b.title = p.name;
+      b.dataset.name = p.name;
+      b.style.background = p.bg;
+      const strip = document.createElement("span");
+      for (const c of p.inks) {
+        const i = document.createElement("i");
+        i.style.background = c;
+        strip.appendChild(i);
+      }
+      b.appendChild(strip);
+      b.addEventListener("click", () => setPalette(p.name));
+      root.appendChild(b);
+    }
+    markPalette();
+  }
+
+  function markPalette() {
+    document.querySelectorAll(".swatch").forEach((s) =>
+      s.classList.toggle("active", s.dataset.name === state.palette)
+    );
+    const p = wisp.palettes().find((x) => x.name === state.palette);
+    if (p) document.documentElement.style.setProperty("--accent", p.inks[0]);
+  }
+
+  function setPalette(name) {
+    state.palette = name;
+    wisp.setPalette(name);
+    markPalette();
+    writeHash();
+  }
+
+  function syncControls() {
+    for (const k of KEYS) {
+      const input = $(k);
+      input.value = state.config[k];
+      document.querySelector(`output[data-for="${k}"]`).textContent =
+        k in DECIMALS ? (+state.config[k]).toFixed(DECIMALS[k]) : state.config[k];
+    }
+    document.querySelectorAll("#mirror button").forEach((b) =>
+      b.classList.toggle("active", +b.dataset.v === state.config.mirror)
+    );
+    $("seed").textContent = state.seed;
+  }
+
+  function applyConfig(patch) {
+    state.config = wisp.setConfig({ ...state.config, ...patch });
+    syncControls();
+    writeHash();
+  }
+
+  function bindControls() {
+    for (const k of KEYS) {
+      $(k).addEventListener("input", (e) => applyConfig({ [k]: parseFloat(e.target.value) }));
+    }
+    document.querySelectorAll("#mirror button").forEach((b) =>
+      b.addEventListener("click", () => {
+        applyConfig({ mirror: +b.dataset.v });
+        wisp.clear();
+      })
+    );
+
+    $("reseed").onclick = reseed;
+    $("pause").onclick = togglePause;
+    $("clear").onclick = () => wisp.clear();
+    $("save").onclick = savePNG;
+    $("share").onclick = copyLink;
+    $("toggle").onclick = () => {
+      const p = $("panel");
+      p.classList.toggle("collapsed");
+      $("toggle").setAttribute("aria-expanded", !p.classList.contains("collapsed"));
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+      switch (e.key.toLowerCase()) {
+        case "r": reseed(); break;
+        case " ": e.preventDefault(); togglePause(); break;
+        case "c": wisp.clear(); break;
+        case "s": savePNG(); break;
+        case "l": copyLink(); break;
+        case "h": document.body.classList.toggle("hide-ui"); break;
+        case "p": cyclePalette(); break;
+      }
+    });
+  }
+
+  function reseed() {
+    state.seed = randomSeed();
+    wisp.reseed(state.seed);
+    syncControls();
+    writeHash();
+  }
+
+  function cyclePalette() {
+    const all = wisp.palettes().map((p) => p.name);
+    setPalette(all[(all.indexOf(state.palette) + 1) % all.length]);
+  }
+
+  function togglePause() {
+    state.paused = !state.paused;
+    $("pause").textContent = state.paused ? "▶ play" : "❚❚ pause";
+    if (!state.paused) requestAnimationFrame(frame);
+  }
+
+  function savePNG() {
+    canvas.toBlob((blob) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `wisp-${state.palette}-${state.seed}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast("saved png");
+    });
+  }
+
+  async function copyLink() {
+    writeHash();
+    try {
+      await navigator.clipboard.writeText(location.href);
+      toast("link copied — this exact field");
+    } catch {
+      toast("copy failed — grab it from the address bar");
+    }
+  }
+
+  // ---------- pointer ----------
+  function bindPointer() {
+    let down = false;
+    const pos = (e) => [e.clientX * renderScale, e.clientY * renderScale];
+    canvas.addEventListener("pointerdown", (e) => {
+      down = true;
+      canvas.setPointerCapture(e.pointerId);
+      const [x, y] = pos(e);
+      wisp.burst(x, y, Math.min(800, state.config.particles / 6) | 0);
+      wisp.pointer(x, y, true);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const [x, y] = pos(e);
+      wisp.pointer(x, y, true);
+    });
+    const up = () => {
+      down = false;
+      wisp.pointer(0, 0, false);
+    };
+    canvas.addEventListener("pointerup", up);
+    canvas.addEventListener("pointercancel", up);
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  let frames = 0;
+  function frame(now) {
+    if (state.paused) return;
+    wisp.step(image.data);
+    ctx.putImageData(image, 0, 0);
+
+    frames++;
+    if (now - last > 500) {
+      $("fps").textContent = Math.round((frames * 1000) / (now - last));
+      frames = 0;
+      last = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- boot ----------
+  window.onWispReady = () => {
+    const overrides = readHash();
+    sizeCanvas();
+    const area = canvas.width * canvas.height;
+    const defaults = { particles: Math.round(Math.min(9000, area / 180) / 500) * 500 || 1000 };
+    state.config = wisp.init(canvas.width, canvas.height, state.seed, state.palette, {
+      ...defaults,
+      ...overrides,
+    });
+    state.palette = wisp.palettes().some((p) => p.name === state.palette) ? state.palette : "aurora";
+
+    buildPalettes();
+    bindControls();
+    bindPointer();
+    syncControls();
+    writeHash();
+
+    let rt;
+    window.addEventListener("resize", () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => {
+        sizeCanvas();
+        wisp.resize(canvas.width, canvas.height);
+      }, 150);
+    });
+
+    if (window.innerWidth < 600) $("panel").classList.add("collapsed");
+    $("loading").classList.add("done");
+    setTimeout(() => document.querySelector(".hint").style.opacity = "0", 7000);
+    requestAnimationFrame(frame);
+  };
+
+  const go = new Go();
+  const load = WebAssembly.instantiateStreaming
+    ? WebAssembly.instantiateStreaming(fetch("wisp.wasm"), go.importObject)
+    : fetch("wisp.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, go.importObject));
+
+  load
+    .then((r) => go.run(r.instance))
+    .catch((err) => {
+      console.error(err);
+      document.querySelector("#loading span").textContent = "failed to load wasm: " + err.message;
+    });
+})();

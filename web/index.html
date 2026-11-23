@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wisp — flow fields in Go + WebAssembly</title>
+  <meta name="description" content="Paint with thousands of particles drifting through an evolving noise field. Written in Go, compiled to WebAssembly.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305060f'/%3E%3Cpath d='M5 21c5-10 9 4 13-4s7-6 9-3' stroke='%233cf2c3' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="stage" aria-label="Generative flow field canvas"></canvas>
+
+  <header class="brand">
+    <span class="logo">wisp</span>
+    <span class="tag">flow fields · go → wasm</span>
+  </header>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <span>spinning up the field…</span>
+  </div>
+
+  <aside id="panel" class="panel">
+    <button id="toggle" class="toggle" aria-expanded="true" title="Toggle controls (H)">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 7h16M4 12h10M4 17h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    </button>
+    <div class="panel-body">
+      <section>
+        <h3>palette</h3>
+        <div id="palettes" class="palettes"></div>
+      </section>
+
+      <section class="sliders">
+        <h3>field</h3>
+        <label>particles <output data-for="particles"></output>
+          <input type="range" id="particles" min="500" max="20000" step="500"></label>
+        <label>scale <output data-for="scale"></output>
+          <input type="range" id="scale" min="0.0005" max="0.008" step="0.0001"></label>
+        <label>curl <output data-for="curl"></output>
+          <input type="range" id="curl" min="0.5" max="6" step="0.1"></label>
+        <label>speed <output data-for="speed"></output>
+          <input type="range" id="speed" min="0.3" max="5" step="0.1"></label>
+        <label>octaves <output data-for="octaves"></output>
+          <input type="range" id="octaves" min="1" max="6" step="1"></label>
+        <label>drift <output data-for="drift"></output>
+          <input type="range" id="drift" min="0" max="0.008" step="0.0002"></label>
+      </section>
+
+      <section class="sliders">
+        <h3>ink</h3>
+        <label>opacity <output data-for="alpha"></output>
+          <input type="range" id="alpha" min="0.02" max="0.8" step="0.01"></label>
+        <label>trail fade <output data-for="fade"></output>
+          <input type="range" id="fade" min="0" max="0.3" step="0.005"></label>
+      </section>
+
+      <section>
+        <h3>symmetry</h3>
+        <div class="seg" id="mirror">
+          <button data-v="1">none</button><button data-v="2">mirror</button><button data-v="4">quad</button>
+        </div>
+      </section>
+
+      <section class="actions">
+        <button id="reseed" title="R">⟳ reseed</button>
+        <button id="pause" title="Space">❚❚ pause</button>
+        <button id="clear" title="C">clear</button>
+        <button id="save" title="S">⤓ png</button>
+        <button id="share" title="L">🔗 link</button>
+      </section>
+
+      <footer class="meta">
+        <span>seed <b id="seed"></b></span>
+        <span><b id="fps">–</b> fps</span>
+      </footer>
+    </div>
+  </aside>
+
+  <div class="hint">drag to stir · click to burst · <kbd>R</kbd> reseed · <kbd>H</kbd> hide</div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="wasm_exec.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
