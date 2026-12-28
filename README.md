@@ -169,6 +169,16 @@ make bench    # noise + simulation benchmarks
 make build    # compile web/wisp.wasm
 ```
 
+Pause freezes simulation steps, but clear, reseed, palette or symmetry changes and resizing still redraw the canvas immediately. PNG export captures that displayed image.
+
+An optional browser smoke test checks those paused actions, PNG export and rapid pause/resume with the real compiled WASM on desktop and mobile. After `make build`, install Playwright and Chromium in a separate temporary tools directory, and run:
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/browser-pause.cjs
+```
+
+Set `CHROMIUM_EXECUTABLE` if using an existing Chromium binary instead of Playwright's browser. No application dependencies are added.
+
 The demo is deployed to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `main`.
 
 ## 🙏 Inspiration

@@ -95,6 +95,7 @@
   function setPalette(name) {
     state.palette = name;
     wisp.setPalette(name);
+    redrawIfPaused();
     markPalette();
     writeHash();
   }
@@ -125,13 +126,13 @@
     document.querySelectorAll("#mirror button").forEach((b) =>
       b.addEventListener("click", () => {
         applyConfig({ mirror: +b.dataset.v });
-        wisp.clear();
+        clearCanvas();
       })
     );
 
     $("reseed").onclick = reseed;
     $("pause").onclick = togglePause;
-    $("clear").onclick = () => wisp.clear();
+    $("clear").onclick = clearCanvas;
     $("save").onclick = savePNG;
     $("share").onclick = copyLink;
     $("toggle").onclick = () => {
@@ -145,7 +146,7 @@
       switch (e.key.toLowerCase()) {
         case "r": reseed(); break;
         case " ": e.preventDefault(); togglePause(); break;
-        case "c": wisp.clear(); break;
+        case "c": clearCanvas(); break;
         case "s": savePNG(); break;
         case "l": copyLink(); break;
         case "h": document.body.classList.toggle("hide-ui"); break;
@@ -157,6 +158,7 @@
   function reseed() {
     state.seed = randomSeed();
     wisp.reseed(state.seed);
+    redrawIfPaused();
     syncControls();
     writeHash();
   }
@@ -169,7 +171,28 @@
   function togglePause() {
     state.paused = !state.paused;
     $("pause").textContent = state.paused ? "▶ play" : "❚❚ pause";
-    if (!state.paused) requestAnimationFrame(frame);
+    if (state.paused) {
+      if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+      pendingFrame = null;
+      $("fps").textContent = "–";
+    } else {
+      frames = 0;
+      last = performance.now();
+      scheduleFrame();
+    }
+  }
+
+  // Mutations which clear or resize the engine must still paint the current
+  // pixels while paused, without calling step() and advancing the simulation.
+  function redrawIfPaused() {
+    if (!state.paused) return;
+    wisp.copyPixels(image.data);
+    ctx.putImageData(image, 0, 0);
+  }
+
+  function clearCanvas() {
+    wisp.clear();
+    redrawIfPaused();
   }
 
   function savePNG() {
@@ -220,7 +243,16 @@
   // ---------- loop ----------
   let last = performance.now();
   let frames = 0;
+  let pendingFrame = null;
+
+  function scheduleFrame() {
+    if (!state.paused && pendingFrame === null) {
+      pendingFrame = requestAnimationFrame(frame);
+    }
+  }
+
   function frame(now) {
+    pendingFrame = null;
     if (state.paused) return;
     wisp.step(image.data);
     ctx.putImageData(image, 0, 0);
@@ -231,7 +263,7 @@
       frames = 0;
       last = now;
     }
-    requestAnimationFrame(frame);
+    scheduleFrame();
   }
 
   // ---------- boot ----------
@@ -258,13 +290,14 @@
       rt = setTimeout(() => {
         sizeCanvas();
         wisp.resize(canvas.width, canvas.height);
+        redrawIfPaused();
       }, 150);
     });
 
     if (window.innerWidth < 600) $("panel").classList.add("collapsed");
     $("loading").classList.add("done");
     setTimeout(() => document.querySelector(".hint").style.opacity = "0", 7000);
-    requestAnimationFrame(frame);
+    scheduleFrame();
   };
 
   const go = new Go();
