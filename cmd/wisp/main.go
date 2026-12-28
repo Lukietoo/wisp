@@ -67,6 +67,11 @@ func main() {
 			js.CopyBytesToJS(a[0], sim.Pixels())
 			return nil
 		}),
+		// copyPixels(dst): copy the current image without advancing the field.
+		"copyPixels": fn(func(a []js.Value) any {
+			js.CopyBytesToJS(a[0], sim.Pixels())
+			return nil
+		}),
 		"resize":  fn(func(a []js.Value) any { sim.Resize(a[0].Int(), a[1].Int()); return nil }),
 		"reseed":  fn(func(a []js.Value) any { sim.Reseed(int64(a[0].Int())); return nil }),
 		"clear":   fn(func(a []js.Value) any { sim.Clear(); return nil }),
