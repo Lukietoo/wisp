@@ -53,7 +53,10 @@ async function run(browser, base, mobile) {
 
     await page.goto(base + "/#seed=11&p=aurora&particles=2500");
     await page.locator("#loading.done").waitFor({ state: "attached", timeout: 45000 });
-    if (mobile) await page.locator("#toggle").click();
+    const toggle = page.locator("#toggle");
+    assert.equal(await toggle.getAttribute("aria-expanded"), String(!mobile));
+    if (mobile) await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     await page.evaluate(() => {
       const step = wisp.step;
       window.__steps = 0;
@@ -85,14 +88,19 @@ async function run(browser, base, mobile) {
       assert.equal(result.pending, 0);
     };
 
-    await page.locator("#clear").click();
+    // Space activates the focused button. The global shortcut must not resume.
+    await page.locator("#clear").focus();
+    await page.keyboard.press("Space");
     await assertStillPausedAndCleared();
-    await page.locator('[data-name="paper"]').click();
+    await page.locator('[data-name="paper"]').press("Space");
+    assert.equal(await page.locator('.swatch[aria-pressed="true"]').getAttribute("data-name"), "paper");
     await assertStillPausedAndCleared();
     await page.locator("#reseed").click();
     await assertStillPausedAndCleared();
     await page.locator('#mirror button[data-v="4"]').click();
     await assertStillPausedAndCleared();
+
+    assert.equal(await page.locator('#mirror [aria-pressed="true"]').getAttribute("data-v"), "4");
 
     const resizedWidth = mobile ? 375 : 640;
     await page.setViewportSize({ width: resizedWidth, height: mobile ? 680 : 500 });
@@ -122,8 +130,11 @@ async function run(browser, base, mobile) {
     }, data);
     assert(exported, "exported PNG must match freshly redrawn canvas");
 
-    await page.locator("#pause").click();
-    await page.waitForFunction(() => window.__pendingRAF() === 1);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.down("Space");
+    await page.keyboard.down("Space"); // auto-repeat
+    await page.keyboard.up("Space");
+    assert.equal(await page.evaluate(() => window.__pendingRAF()), 1);
     // Two transitions before the next RAF must not leave a second loop queued.
     const pending = await page.evaluate(() => {
       const button = document.querySelector("#pause");
