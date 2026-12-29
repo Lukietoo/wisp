@@ -26,11 +26,25 @@
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
     const out = {};
-    if (h.has("seed")) state.seed = parseInt(h.get("seed"), 10) || state.seed;
+    const number = (k) => {
+      const raw = h.get(k);
+      if (raw === null || !raw.trim()) return undefined;
+      const value = Number(raw);
+      return Number.isFinite(value) ? value : undefined;
+    };
+    const seed = number("seed");
+    // Go's WASM bridge reads a signed 32-bit integer. Don't let a malformed
+    // link silently overflow it or send nonfinite numbers into the engine.
+    if (Number.isInteger(seed) && seed >= -2147483648 && seed <= 2147483647) state.seed = seed;
     if (h.has("p")) state.palette = h.get("p");
-    for (const k of [...KEYS, "mirror"]) {
-      if (h.has(k)) out[k] = parseFloat(h.get(k));
+    for (const k of KEYS) {
+      const value = number(k);
+      if (value === undefined) continue;
+      const input = $(k);
+      out[k] = Math.max(Number(input.min), Math.min(Number(input.max), value));
     }
+    const mirror = number("mirror");
+    if ([1, 2, 4].includes(mirror)) out.mirror = mirror;
     return out;
   }
 

@@ -141,17 +141,59 @@ async function run(browser, base, mobile) {
   }
 }
 
+async function runHash(browser, base, mobile) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 760 } : { width: 720, height: 540 },
+    deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile,
+  });
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  try {
+    await page.route("**/*", (r) => r.request().url().startsWith(base + "/") ? r.continue() : r.abort());
+    await page.goto(base + "/#seed=17&p=tide&particles=500&scale=NaN&curl=Infinity&speed=oops&drift=bad&alpha=9&fade=-5&octaves=999&mirror=9");
+    await page.locator("#loading.done").waitFor({ state: "attached", timeout: 45000 });
+    const h = new URLSearchParams(new URL(page.url()).hash.slice(1));
+    assert.equal(h.get("seed"), "17");
+    assert.equal(h.get("p"), "tide");
+    assert.equal(h.get("particles"), "500");
+    for (const [key, expected] of Object.entries({ scale:"0.0022",curl:"2",speed:"1.6",drift:"0.0016",alpha:"0.8",fade:"0",octaves:"6",mirror:"1" })) {
+      assert.equal(h.get(key), expected, key);
+    }
+    assert.equal(await page.locator('output[data-for="scale"]').textContent(), "0.0022");
+    // Require active, non-background pixels in the actual WASM-driven canvas.
+    await page.waitForFunction(() => {
+      const c = document.querySelector("#stage");
+      const p = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+      const bg = wisp.palettes().find(x => x.name === "tide").bg;
+      const rgb = [1,3,5].map(i => parseInt(bg.slice(i,i+2),16));
+      let n = 0;
+      for (let i=0;i<p.length;i+=4) if (p[i]!==rgb[0]||p[i+1]!==rgb[1]||p[i+2]!==rgb[2]) n++;
+      return n > 1000;
+    }, null, {timeout: 30000});
+    const normalized = page.url();
+    await page.reload();
+    await page.locator("#loading.done").waitFor({state:"attached",timeout:45000});
+    assert.equal(page.url(), normalized, "normalized hash should reopen unchanged");
+    assert.deepEqual(errors, []);
+    console.log(mobile ? "390px malformed share-link recovery passed" : "desktop malformed share-link recovery passed");
+  } finally {
+    await page.close();
+  }
+}
+
 (async () => {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = "http://127.0.0.1:" + server.address().port;
   const browser = await chromium.launch({
     headless: true,
     ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
-    args: ["--disable-dev-shm-usage"],
+    args: ["--disable-dev-shm-usage", "--no-sandbox"],
   });
   try {
     await run(browser, base, false);
     await run(browser, base, true);
+    await runHash(browser, base, false);
+    await runHash(browser, base, true);
   } finally {
     await browser.close();
     server.close();
