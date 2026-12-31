@@ -98,9 +98,14 @@
     markPalette();
   }
 
+  function markSelected(button, selected) {
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+
   function markPalette() {
     document.querySelectorAll(".swatch").forEach((s) =>
-      s.classList.toggle("active", s.dataset.name === state.palette)
+      markSelected(s, s.dataset.name === state.palette)
     );
     const p = wisp.palettes().find((x) => x.name === state.palette);
     if (p) document.documentElement.style.setProperty("--accent", p.inks[0]);
@@ -122,7 +127,7 @@
         k in DECIMALS ? (+state.config[k]).toFixed(DECIMALS[k]) : state.config[k];
     }
     document.querySelectorAll("#mirror button").forEach((b) =>
-      b.classList.toggle("active", +b.dataset.v === state.config.mirror)
+      markSelected(b, +b.dataset.v === state.config.mirror)
     );
     $("seed").textContent = state.seed;
   }
@@ -131,6 +136,11 @@
     state.config = wisp.setConfig({ ...state.config, ...patch });
     syncControls();
     writeHash();
+  }
+
+  function setCollapsed(collapsed) {
+    $("panel").classList.toggle("collapsed", collapsed);
+    $("toggle").setAttribute("aria-expanded", String(!collapsed));
   }
 
   function bindControls() {
@@ -149,14 +159,18 @@
     $("clear").onclick = clearCanvas;
     $("save").onclick = savePNG;
     $("share").onclick = copyLink;
-    $("toggle").onclick = () => {
-      const p = $("panel");
-      p.classList.toggle("collapsed");
-      $("toggle").setAttribute("aria-expanded", !p.classList.contains("collapsed"));
-    };
+    $("toggle").onclick = () => setCollapsed(!$("panel").classList.contains("collapsed"));
 
     window.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (target.isContentEditable || target.closest?.("input, textarea, select")) return;
+      // Leave Space to the focused control, including the native keyup click.
+      if (e.key === " " && target.closest?.("button, a[href]")) return;
+      if (e.repeat) {
+        if (e.key === " ") e.preventDefault();
+        return;
+      }
       switch (e.key.toLowerCase()) {
         case "r": reseed(); break;
         case " ": e.preventDefault(); togglePause(); break;
@@ -308,7 +322,7 @@
       }, 150);
     });
 
-    if (window.innerWidth < 600) $("panel").classList.add("collapsed");
+    setCollapsed(window.innerWidth < 600);
     $("loading").classList.add("done");
     setTimeout(() => document.querySelector(".hint").style.opacity = "0", 7000);
     scheduleFrame();
