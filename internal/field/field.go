@@ -48,10 +48,21 @@ func (c Config) sanitized() Config {
 	if c.Mirror != 2 && c.Mirror != 4 {
 		c.Mirror = 1
 	}
-	c.Scale = clampF(c.Scale, 1e-5, 0.1)
-	c.Speed = clampF(c.Speed, 0.05, 20)
-	c.Fade = clampF(c.Fade, 0, 1)
-	c.Alpha = clampF(c.Alpha, 0, 1)
+	// NaN slips through math.Min/Max, and ±Inf turns every angle into NaN, so
+	// either would freeze the particles. Fall back to the default instead.
+	d := Default()
+	finite := func(v, def float64) float64 {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return def
+		}
+		return v
+	}
+	c.Scale = clampF(finite(c.Scale, d.Scale), 1e-5, 0.1)
+	c.Speed = clampF(finite(c.Speed, d.Speed), 0.05, 20)
+	c.Fade = clampF(finite(c.Fade, d.Fade), 0, 1)
+	c.Alpha = clampF(finite(c.Alpha, d.Alpha), 0, 1)
+	c.Curl = finite(c.Curl, d.Curl)
+	c.Drift = finite(c.Drift, d.Drift)
 	return c
 }
 
