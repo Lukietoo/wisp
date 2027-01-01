@@ -19,3 +19,5 @@ jobs:
         run: make test
       - name: build wasm
         run: make build
+      - name: wasm api smoke test
+        run: make wasm-test

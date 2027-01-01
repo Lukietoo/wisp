@@ -167,6 +167,7 @@ A few details worth knowing:
 make test     # go vet + race-enabled tests
 make bench    # noise + simulation benchmarks
 make build    # compile web/wisp.wasm
+make wasm-test  # run the compiled wasm in Node and drive its JS API (needs Node 18+)
 ```
 
 Pause freezes simulation steps, but clear, reseed, palette or symmetry changes and resizing still redraw the canvas immediately. PNG export captures that displayed image.
