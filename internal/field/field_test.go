@@ -2,6 +2,7 @@ package field
 
 import (
 	"bytes"
+	"math"
 	"testing"
 
 	"github.com/Lukietoo/wisp/internal/palette"
@@ -20,22 +21,64 @@ func TestDeterministicFrames(t *testing.T) {
 	}
 }
 
+// painted counts pixels that differ from the palette background.
+func painted(s *Sim, bg palette.RGB) int {
+	px := s.Pixels()
+	n := 0
+	for i := 0; i < len(px); i += 4 {
+		if px[i] != bg.R || px[i+1] != bg.G || px[i+2] != bg.B {
+			n++
+		}
+	}
+	return n
+}
+
 func TestPaintsSomething(t *testing.T) {
 	pal := palette.ByName("ember")
 	s := New(160, 100, 1, pal, Default())
 	for i := 0; i < 40; i++ {
 		s.Step()
 	}
-	bg := pal.BG
-	px := s.Pixels()
-	painted := 0
-	for i := 0; i < len(px); i += 4 {
-		if px[i] != bg.R || px[i+1] != bg.G || px[i+2] != bg.B {
-			painted++
-		}
+	if n := painted(s, pal.BG); n < 160*100/20 {
+		t.Fatalf("only %d pixels painted", n)
 	}
-	if painted < len(px)/4/20 {
-		t.Fatalf("only %d pixels painted", painted)
+}
+
+// NaN or ±Inf in any setting (from the CLI's flag parsing, or a JS caller) used to
+// freeze every particle or zero its ink, silently giving a blank canvas.
+func TestNonFiniteSettingsFallBackToDefaults(t *testing.T) {
+	pal := palette.ByName("ember")
+	set := map[string]func(c *Config, v float64){
+		"Scale": func(c *Config, v float64) { c.Scale = v },
+		"Speed": func(c *Config, v float64) { c.Speed = v },
+		"Curl":  func(c *Config, v float64) { c.Curl = v },
+		"Fade":  func(c *Config, v float64) { c.Fade = v },
+		"Alpha": func(c *Config, v float64) { c.Alpha = v },
+		"Drift": func(c *Config, v float64) { c.Drift = v },
+	}
+	for name, apply := range set {
+		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			cfg := Default()
+			apply(&cfg, bad)
+			s := New(160, 100, 1, pal, cfg)
+			got := s.Config()
+			for _, v := range []float64{got.Scale, got.Speed, got.Curl, got.Fade, got.Alpha, got.Drift} {
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					t.Errorf("%s=%v: sanitized config still has %v: %+v", name, bad, v, got)
+				}
+			}
+			for i := 0; i < 40; i++ {
+				s.Step()
+			}
+			for _, p := range s.parts {
+				if math.IsNaN(p.x) || math.IsNaN(p.y) {
+					t.Fatalf("%s=%v: particle position became NaN", name, bad)
+				}
+			}
+			if n := painted(s, pal.BG); n < 160*100/20 {
+				t.Errorf("%s=%v: only %d pixels painted", name, bad, n)
+			}
+		}
 	}
 }
 
